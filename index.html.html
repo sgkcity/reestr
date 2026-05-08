@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>📋 Трекер подрядчиков</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <style>
+        :root {
+            --bg-main: #f7f5f2; --bg-card: #ffffff; --bg-row-hover: #faf8f5;
+            --border-soft: #e8e4df; --text-primary: #3a3530; --text-secondary: #7a7269;
+            --text-muted: #a8a098; --accent-lilac: #c4b5d4; --accent-lilac-light: #ede7f3;
+            --accent-sage: #a8bfa8; --accent-sage-light: #e8f0e8;
+            --status-missing-bg: #fdf2f0; --status-missing-border: #f0d0ca; --status-missing-text: #b8706a;
+            --status-ok-bg: #eef6ee; --status-ok-border: #c8dcc8; --status-ok-text: #5a8a5a;
+            --warning-bg: #fef9ee; --warning-border: #f0ddb8; --warning-text: #9a7a3a;
+            --shadow-sm: 0 1px 3px rgba(58,53,48,0.06); --shadow-md: 0 4px 12px rgba(58,53,48,0.08);
+            --shadow-lg: 0 8px 24px rgba(58,53,48,0.12); --radius-sm: 8px; --radius-md: 12px; --radius-lg: 16px;
+            --font-main: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, sans-serif;
+            --font-mono: 'SF Mono', 'Consolas', 'Monaco', monospace; --transition: 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: var(--font-main); background: var(--bg-main); color: var(--text-primary); line-height: 1.6; min-height: 100vh; -webkit-font-smoothing: antialiased; }
+
+        /* ===== HEADER ===== */
+        .app-header { background: linear-gradient(135deg, #ede7f3 0%, #e8f0e8 50%, #fef9ee 100%); padding: 24px 32px; border-bottom: 1px solid var(--border-soft); position: sticky; top: 0; z-index: 100; backdrop-filter: blur(10px); }
+        .app-header h1 { font-size: 1.6rem; font-weight: 700; color: var(--text-primary); display: flex; align-items: center; gap: 10px; }
+        .app-header p { color: var(--text-secondary); font-size: 0.9rem; margin-top: 4px; }
+        .header-stats { display: flex; gap: 16px; margin-top: 12px; flex-wrap: wrap; }
+        .stat-badge { display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 20px; font-size: 0.8rem; font-weight: 600; background: var(--bg-card); box-shadow: var(--shadow-sm); }
+
+        /* ===== TOOLBAR ===== */
+        .toolbar { padding: 20px 32px; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; border-bottom: 1px solid var(--border-soft); background: var(--bg-card); }
+        .toolbar-search { flex: 1; min-width: 200px; position: relative; }
+        .toolbar-search input { width: 100%; padding: 10px 14px 10px 38px; border: 1.5px solid var(--border-soft); border-radius: var(--radius-sm); font-size: 0.9rem; font-family: var(--font-main); background: var(--bg-main); color: var(--text-primary); transition: var(--transition); }
+        .toolbar-search input:focus { outline: none; border-color: var(--accent-lilac); box-shadow: 0 0 0 3px rgba(196,181,212,0.2); }
+        .toolbar-search::before { content: '🔍'; position: absolute; left: 12px; top: 50%; transform: translateY(-50%); font-size: 0.9rem; }
+        .btn { padding: 10px 20px; border: none; border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600; font-family: var(--font-main); cursor: pointer; transition: var(--transition); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+        .btn-primary { background: var(--accent-lilac); color: white; }
+        .btn-primary:hover { background: #b3a2c5; transform: translateY(-1px); box-shadow: var(--shadow-md); }
+        .btn-secondary { background: var(--bg-main); color: var(--text-primary); border: 1.5px solid var(--border-soft); }
+        .btn-secondary:hover { background: var(--border-soft); }
+        .btn-success { background: var(--accent-sage); color: white; }
+        .btn-success:hover { background: #96ab96; }
+        .btn-danger { background: #e8c4c0; color: #8a4a46; }
+        .btn-danger:hover { background: #dfb0aa; }
+        .btn-sm { padding: 6px 12px; font-size: 0.78rem; }
+        .btn:disabled { opacity: 0.6; cursor: not-allowed; transform: none !important; }
+
+        /* ===== ROLE TOGGLE ===== */
+        .role-toggle { display: flex; background: var(--bg-main); border-radius: var(--radius-sm); padding: 3px; border: 1px solid var(--border-soft); }
+        .role-btn { padding: 8px 16px; border: none; border-radius: 6px; font-size: 0.8rem; font-weight: 600; font-family: var(--font-main); cursor: pointer; transition: var(--transition); background: transparent; color: var(--text-muted); display: flex; align-items: center; gap: 6px; }
+        .role-btn.active { background: var(--bg-card); color: var(--text-primary); box-shadow: var(--shadow-sm); }
+        .role-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 12px; font-size: 0.7rem; font-weight: 600; background: var(--accent-lilac-light); color: #6a5a7a; }
+        .role-badge.lawyer { background: var(--accent-lilac-light); color: #6a5a7a; }
+        .role-badge.accountant { background: var(--accent-sage-light); color: #5a7a5a; }
+        .role-badge.initiator { background: var(--warning-bg); color: var(--warning-text); }
+
+        /* ===== FILTER TABS ===== */
+        .filter-tabs { padding: 12px 32px; display: flex; gap: 8px; flex-wrap: wrap; background: var(--bg-card); border-bottom: 1px solid var(--border-soft); }
+        .filter-tab { padding: 6px 16px; border-radius: 20px; font-size: 0.8rem; font-weight: 500; cursor: pointer; transition: var(--transition); border: 1.5px solid transparent; background: var(--bg-main); color: var(--text-secondary); }
+        .filter-tab:hover { border-color: var(--border-soft); }
+        .filter-tab.active { background: var(--accent-lilac-light); color: #7a6a8a; border-color: var(--accent-lilac); }
+
+        /* ===== MAIN CONTENT ===== */
+        .main-content { padding: 24px 32px; max-width: 1400px; margin: 0 auto; }
+
+        /* ===== CONTRACTOR CARD ===== */
+        .contractor-card { background: var(--bg-card); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); margin-bottom: 16px; border: 1px solid var(--border-soft); overflow: hidden; transition: var(--transition); }
+        .contractor-card:hover { box-shadow: var(--shadow-md); }
+        .card-header { padding: 16px 24px; display: flex; align-items: center; justify-content: space-between; cursor: default; user-select: none; }
+        .card-header-left { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 0; }
+        .contractor-avatar { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 700; color: white; flex-shrink: 0; }
+        .contractor-name { font-weight: 600; font-size: 1rem; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .contractor-inn { font-size: 0.78rem; color: var(--text-muted); font-family: var(--font-mono); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .card-status-badges { display: flex; gap: 8px; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
+        .status-badge { padding: 4px 10px; border-radius: 12px; font-size: 0.72rem; font-weight: 600; display: flex; align-items: center; gap: 4px; }
+        .status-badge.ok { background: var(--status-ok-bg); color: var(--status-ok-text); border: 1px solid var(--status-ok-border); }
+        .status-badge.missing { background: var(--status-missing-bg); color: var(--status-missing-text); border: 1px solid var(--status-missing-border); }
+        .status-badge.warning { background: var(--warning-bg); color: var(--warning-text); border: 1px solid var(--warning-border); }
+
+        /* ===== CARD TABS ===== */
+        .card-tabs { display: flex; gap: 4px; padding: 0 24px 12px; border-bottom: 1px solid var(--border-soft); background: var(--bg-card); overflow-x: auto; }
+        .card-tab { padding: 10px 16px; border: none; background: transparent; border-bottom: 3px solid transparent; cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); transition: var(--transition); display: flex; align-items: center; gap: 6px; white-space: nowrap; flex-shrink: 0; }
+        .card-tab:hover { color: var(--text-primary); }
+        .card-tab.active { border-bottom-color: var(--accent-lilac); color: var(--text-primary); background: var(--accent-lilac-light); border-radius: 8px 8px 0 0; }
+        .tab-content { display: none; padding: 20px 24px; }
+        .tab-content.active { display: block; }
+
+        /* ===== QUICK ACTION BAR ===== */
+        .quick-actions { display: flex; gap: 8px; padding: 12px 24px; background: var(--accent-lilac-light); border-radius: var(--radius-sm); margin: 16px 24px; flex-wrap: wrap; align-items: center; }
+        .quick-actions .btn { font-size: 0.8rem; padding: 8px 14px; }
+
+        /* ===== DOCUMENT SECTIONS ===== */
+        .doc-section { margin-bottom: 20px; }
+        .doc-section:last-child { margin-bottom: 0; }
+        .doc-section-title { font-size: 0.85rem; font-weight: 700; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+        .doc-section-title .line { flex: 1; height: 1px; background: var(--border-soft); }
+        .doc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+
+        .doc-field { padding: 12px 14px; border-radius: var(--radius-sm); border: 1.5px solid var(--border-soft); background: var(--bg-main); transition: var(--transition); }
+        .doc-field.status-ok { background: var(--status-ok-bg); border-color: var(--status-ok-border); }
+        .doc-field.status-missing { background: var(--status-missing-bg); border-color: var(--status-missing-border); }
+        .doc-field.status-warning { background: var(--warning-bg); border-color: var(--warning-border); }
+        .doc-field-label { font-size: 0.72rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.3px; margin-bottom: 4px; }
+        .doc-field-value { font-size: 0.9rem; color: var(--text-primary); font-weight: 500; word-break: break-word; }
+        .doc-field.status-ok .doc-field-label { color: var(--status-ok-text); }
+        .doc-field.status-missing .doc-field-label { color: var(--status-missing-text); }
+        .doc-field.status-warning .doc-field-label { color: var(--warning-text); }
+
+        /* ===== EDITABLE FIELDS - УПРОЩЁННЫЕ И ПОНЯТНЫЕ ===== */
+        .editable-field { position: relative; }
+        .editable-field input, .editable-field textarea {
+            width: 100%; padding: 10px 14px; border: 2px solid var(--border-soft); border-radius: 8px;
+            font-size: 0.95rem; font-family: var(--font-main); background: #fff; color: var(--text-primary);
+            margin-top: 6px; transition: var(--transition); cursor: text;
+        }
+        .editable-field input:hover, .editable-field textarea:hover { border-color: var(--accent-lilac); background: var(--accent-lilac-light); }
+        .editable-field input:focus, .editable-field textarea:focus {
+            outline: none; border-color: var(--accent-lilac); background: #fff;
+            box-shadow: 0 0 0 4px rgba(196,181,212,0.25);
+        }
+        .editable-field .edit-label {
+            display: flex; align-items: center; gap: 6px; font-size: 0.75rem; font-weight: 600;
+            color: var(--text-secondary); margin-bottom: 4px;
+        }
+        .editable-field .edit-label .pencil { color: var(--accent-lilac); font-size: 0.9rem; }
+        .editable-field .edit-hint {
+            font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;
+            display: flex; align-items: center; gap: 4px;
+        }
+        .editable-field .edit-hint::before { content: '✏️'; font-size: 0.8rem; }
+        .editable-field .value-readonly {
+            font-size: 0.95rem; color: var(--text-primary); font-weight: 500;
+            padding: 10px 14px; background: var(--bg-main); border-radius: 8px; margin-top: 6px;
+            border: 1.5px solid var(--border-soft);
+        }
+
+        /* ===== UPLOAD ZONE - БОЛЕЕ ЗАМЕТНАЯ ===== */
+        .upload-zone {
+            border: 3px dashed var(--accent-lilac); border-radius: var(--radius-md); padding: 28px 20px;
+            text-align: center; cursor: pointer; transition: var(--transition); background: var(--accent-lilac-light);
+            margin-top: 12px; display: flex; flex-direction: column; align-items: center; gap: 12px;
+        }
+        .upload-zone:hover { border-color: var(--accent-sage); background: var(--accent-sage-light); transform: translateY(-2px); }
+        .upload-zone.dragover { border-color: var(--accent-sage); background: var(--accent-sage-light); }
+        .upload-zone-icon { font-size: 2.5rem; }
+        .upload-zone-text { font-size: 1rem; color: var(--text-primary); font-weight: 600; }
+        .upload-zone-subtext { font-size: 0.85rem; color: var(--text-secondary); }
+        .upload-zone-hint { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+        .upload-zone input[type="file"] { display: none; }
+        .upload-zone .btn-sm { margin-top: 8px; pointer-events: none; }
+
+        /* ===== FILE ATTACHMENT ===== */
+        .file-attachment {
+            display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-radius: var(--radius-sm);
+            background: var(--status-ok-bg); border: 2px solid var(--status-ok-border); margin-top: 8px;
+        }
+        .file-attachment.status-missing { background: var(--status-missing-bg); border-color: var(--status-missing-border); }
+        .file-icon { font-size: 1.4rem; flex-shrink: 0; }
+        .file-info { flex: 1; min-width: 0; }
+        .file-name { font-size: 0.9rem; font-weight: 600; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .file-meta { font-size: 0.75rem; color: var(--text-muted); margin-top: 2px; }
+        .file-actions { display: flex; gap: 6px; flex-shrink: 0; }
+        .file-btn { width: 32px; height: 32px; border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 0.9rem; transition: var(--transition); background: transparent; }
+        .file-btn:hover { background: rgba(0,0,0,0.08); }
+        .file-btn.delete:hover { background: var(--status-missing-bg); }
+
+        /* ===== ПОДСКАЗКА КАК РАБОТАЕТ ===== */
+        .how-it-works {
+            background: var(--warning-bg); border: 2px solid var(--warning-border); border-radius: var(--radius-sm);
+            padding: 14px 18px; margin-bottom: 16px; font-size: 0.85rem; color: var(--warning-text);
+            display: flex; align-items: flex-start; gap: 10px;
+        }
+        .how-it-works .icon { font-size: 1.3rem; flex-shrink: 0; margin-top: 2px; }
+        .how-it-works ol { margin: 8px 0 0 20px; padding: 0; }
+        .how-it-works li { margin-bottom: 4px; }
+
+        /* ===== DISCREPANCY ALERT ===== */
+        .discrepancy-alert, .discrepancy-item {
+            background: var(--warning-bg); border: 1px solid var(--warning-border); border-radius: var(--radius-sm);
+            padding: 14px 16px; margin-top: 12px; display: flex; align-items: flex-start; gap: 10px;
+        }
+        .discrepancy-alert .alert-icon, .discrepancy-item .alert-icon { font-size: 1.2rem; flex-shrink: 0; margin-top: 2px; }
+        .discrepancy-alert .alert-text, .discrepancy-item .alert-text { font-size: 0.82rem; color: var(--warning-text); line-height: 1.5; flex: 1; }
+        .discrepancy-alert .alert-text strong, .discrepancy-item .alert-text strong { font-weight: 700; }
+        .discrepancy-actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+        .discrepancy-actions .btn { font-size: 0.75rem; padding: 6px 12px; }
+
+        /* ===== PROGRESS BAR ===== */
+        .progress-bar { height: 6px; background: var(--border-soft); border-radius: 3px; overflow: hidden; }
+        .progress-fill { height: 100%; border-radius: 3px; transition: width 0.5s ease; background: linear-gradient(90deg, var(--accent-lilac), var(--accent-sage)); }
+        .progress-labeled { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
+        .progress-labeled .progress-bar { flex: 1; }
+        .progress-labeled .progress-text { font-size: 0.78rem; color: var(--text-muted); min-width: 80px; text-align: right; font-weight: 600; }
+
+        /* ===== SUMMARY ROW ===== */
+        .summary-row { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+        .summary-item { flex: 1; min-width: 120px; background: var(--bg-card); border-radius: var(--radius-sm); padding: 14px 16px; border: 1px solid var(--border-soft); text-align: center; }
+        .summary-item .number { font-size: 1.5rem; font-weight: 700; color: var(--text-primary); }
+        .summary-item .label { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.3px; margin-top: 2px; }
+
+        /* ===== TOAST ===== */
+        .toast-container { position: fixed; top: 20px; right: 20px; z-index: 1000; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+        .toast { padding: 14px 20px; border-radius: var(--radius-md); box-shadow: var(--shadow-lg); font-size: 0.85rem; font-weight: 500; max-width: 380px; pointer-events: auto; animation: toastIn 0.4s ease; line-height: 1.5; }
+        .toast.toast-out { animation: toastOut 0.3s ease forwards; }
+        .toast-warning { background: var(--warning-bg); border: 1px solid var(--warning-border); color: var(--warning-text); }
+        .toast-success { background: var(--status-ok-bg); border: 1px solid var(--status-ok-border); color: var(--status-ok-text); }
+        .toast-error { background: var(--status-missing-bg); border: 1px solid var(--status-missing-border); color: var(--status-missing-text); }
+        .toast-info { background: var(--accent-lilac-light); border: 1px solid var(--accent-lilac); color: #6a5a7a; }
+        @keyframes toastIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        @keyframes toastOut { from { transform: translateX(0); opacity: 1; } to { transform: translateX(100%); opacity: 0; } }
+
+        /* ===== MODAL ===== */
+        .modal-overlay { position: fixed; inset: 0; background: rgba(58,53,48,0.3); backdrop-filter: blur(4px); z-index: 200; display: none; align-items: center; justify-content: center; padding: 20px; }
+        .modal-overlay.active { display: flex; }
+        .modal { background: var(--bg-card); border-radius: var(--radius-lg); box-shadow: var(--shadow-lg); width: 100%; max-width: 520px; max-height: 80vh; overflow-y: auto; animation: modalIn 0.3s ease; }
+        .preview-modal .modal { max-width: 900px; max-height: 90vh; }
+        @keyframes modalIn { from { transform: scale(0.95); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .modal-header { padding: 20px 24px; border-bottom: 1px solid var(--border-soft); display: flex; align-items: center; justify-content: space-between; }
+        .modal-header h2 { font-size: 1.1rem; font-weight: 700; }
+        .modal-close { width: 32px; height: 32px; border-radius: 50%; border: none; background: var(--bg-main); cursor: pointer; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; transition: var(--transition); }
+        .modal-close:hover { background: var(--border-soft); }
+        .modal-body { padding: 24px; }
+        .modal-footer { padding: 16px 24px; border-top: 1px solid var(--border-soft); display: flex; justify-content: flex-end; gap: 10px; }
+        #pdfPreview { width: 100%; height: 70vh; border: none; border-radius: var(--radius-sm); background: var(--bg-main); }
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+        .form-group input, .form-group select, .form-group textarea {
+            width: 100%; padding: 10px 14px; border: 1.5px solid var(--border-soft); border-radius: var(--radius-sm);
+            font-size: 0.9rem; font-family: var(--font-main); background: var(--bg-main); color: var(--text-primary); transition: var(--transition);
+        }
+        .form-group textarea { min-height: 80px; resize: vertical; }
+        .form-group input:focus, .form-group select:focus, .form-group textarea:focus {
+            outline: none; border-color: var(--accent-lilac); box-shadow: 0 0 0 3px rgba(196,181,212,0.2);
+        }
+        .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+        /* ===== EMPTY STATE ===== */
+        .empty-state { text-align: center; padding: 60px 20px; color: var(--text-muted); }
+        .empty-state-icon { font-size: 3rem; margin-bottom: 12px; }
+        .empty-state h3 { font-size: 1.1rem; font-weight: 600; color: var(--text-secondary); margin-bottom: 6px; }
+        .empty-state p { font-size: 0.85rem; }
+        .empty-state .empty-actions { margin-top: 20px; display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+        /* ===== ONBOARDING ===== */
+        .onboarding-tooltip {
+            position: fixed; background: var(--bg-card); border: 2px solid var(--accent-lilac); border-radius: var(--radius-md);
+            padding: 16px; box-shadow: var(--shadow-lg); max-width: 320px; z-index: 300; animation: tooltipPop 0.3s ease;
+        }
+        .onboarding-tooltip::after { content: ''; position: absolute; border: 10px solid transparent; border-bottom-color: var(--accent-lilac); top: -20px; left: 20px; }
+        @keyframes tooltipPop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .onboarding-tooltip h4 { font-size: 0.95rem; margin-bottom: 8px; color: var(--text-primary); }
+        .onboarding-tooltip p { font-size: 0.8rem; color: var(--text-secondary); margin-bottom: 12px; }
+        .onboarding-tooltip .btn-sm { padding: 4px 10px; font-size: 0.75rem; }
+
+        /* ===== LOADING ===== */
+        .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid var(--border-soft); border-top-color: var(--accent-lilac); border-radius: 50%; animation: spin 0.8s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .processing-overlay { position: absolute; inset: 0; background: rgba(255,255,255,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: var(--radius-md); z-index: 10; }
+        .processing-overlay .spinner { width: 24px; height: 24px; border-width: 3px; margin-bottom: 8px; }
+        .processing-overlay span { font-size: 0.8rem; color: var(--text-secondary); }
+
+        /* ===== EXPORT ===== */
+        .export-section { padding: 20px 32px; border-top: 1px solid var(--border-soft); background: var(--bg-card); display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+        .amount { font-family: var(--font-mono); font-weight: 600; }
+
+        /* ===== PRINT & RESPONSIVE ===== */
+        @media print {
+            .app-header, .toolbar, .filter-tabs, .upload-zone, .file-actions, .btn, .quick-actions, .card-tabs { display: none !important; }
+            .contractor-card { break-inside: avoid; box-shadow: none; border: 1px solid #ddd; }
+            .tab-content { display: block !important; padding: 10px !important; }
+            body { background: white; }
+        }
+        @media (max-width: 768px) {
+            .app-header { padding: 16px 20px; } .app-header h1 { font-size: 1.3rem; }
+            .toolbar { padding: 14px 20px; } .filter-tabs { padding: 10px 20px; }
+            .main-content { padding: 16px 12px; } .card-header { padding: 14px 16px; flex-wrap: wrap; gap: 10px; }
+            .card-tabs { padding: 0 16px 12px; } .tab-content { padding: 16px; }
+            .quick-actions { margin: 12px 16px; } .doc-grid { grid-template-columns: 1fr; }
+            .form-row { grid-template-columns: 1fr; } .header-stats { gap: 8px; }
+            .stat-badge { font-size: 0.72rem; padding: 4px 10px; }
+            .card-status-badges { width: 100%; justify-content: flex-start; }
+            .toast { max-width: calc(100vw - 40px); } .modal { max-height: 90vh; margin: 10px; }
+            #pdfPreview { height: 50vh; }
+        }
+        @media (max-width: 480px) {
+            .toolbar { flex-direction: column; } .toolbar-search { width: 100%; }
+            .toolbar .btn { width: 100%; justify-content: center; }
+            .role-toggle { width: 100%; } .role-btn { flex: 1; justify-content: center; }
+            .quick-actions { justify-content: center; }
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border-soft); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <header class="app-header">
+        <h1>📋 Трекер подрядчиков</h1>
+        <p>Загружайте файлы → проверяйте данные → экспортируйте в Excel</p>
+        <div class="header-stats">
+            <div class="stat-badge" id="stat-total">📊 Всего: 0</div>
+            <div class="stat-badge" id="stat-ok">✅ Готово: 0</div>
+            <div class="stat-badge" id="stat-pending">⏳ В работе: 0</div>
+            <div class="stat-badge" id="stat-alert">⚠️ Внимание: 0</div>
+        </div>
+    </header>
+
+    <div class="toolbar">
+        <div class="toolbar-search">
+            <input type="text" id="searchInput" placeholder="🔍 Поиск: название, ИНН, номер...">
+        </div>
+        <div class="role-toggle">
+            <button class="role-btn active" data-role="all" onclick="setRole('all')">👤 Все</button>
+            <button class="role-btn" data-role="initiator" onclick="setRole('initiator')">🚀 Инициатор</button>
+            <button class="role-btn" data-role="lawyer" onclick="setRole('lawyer')">⚖️ Юрист</button>
+            <button class="role-btn" data-role="accountant" onclick="setRole('accountant')">💰 Бухгалтер</button>
+        </div>
+        <button class="btn btn-primary" onclick="openAddModal()">➕ Добавить</button>
+        <button class="btn btn-secondary" onclick="exportData()">📥 Экспорт</button>
+        <button class="btn btn-secondary" onclick="importData()">📤 Импорт</button>
+        <button class="btn btn-secondary" onclick="showHelp()">❓ Помощь</button>
+    </div>
+
+    <div class="filter-tabs">
+        <div class="filter-tab active" data-filter="all" onclick="setFilter('all')">Все</div>
+        <div class="filter-tab" data-filter="complete" onclick="setFilter('complete')">✅ Готово</div>
+        <div class="filter-tab" data-filter="pending" onclick="setFilter('pending')">⏳ В работе</div>
+        <div class="filter-tab" data-filter="issues" onclick="setFilter('issues')">⚠️ Проблемы</div>
+        <div class="filter-tab" data-filter="no-docs" onclick="setFilter('no-docs')">📄 Пустые</div>
+    </div>
+
+    <div class="main-content">
+        <div class="summary-row" id="summaryRow">
+            <div class="summary-item"><div class="number" id="sum-total">0</div><div class="label">Подрядчиков</div></div>
+            <div class="summary-item"><div class="number" id="sum-contracts">0</div><div class="label">Договоров</div></div>
+            <div class="summary-item"><div class="number" id="sum-payments">0</div><div class="label">Платежей</div></div>
+            <div class="summary-item"><div class="number" id="sum-total-amount">0 ₽</div><div class="label">Сумма</div></div>
+            <div class="summary-item"><div class="number" id="sum-completion">0%</div><div class="label">Готовность</div></div>
+        </div>
+        <div id="contractorsList"></div>
+        <div class="empty-state" id="emptyState">
+            <div class="empty-state-icon">📂</div>
+            <h3>Нет подрядчиков</h3>
+            <p>Нажмите «➕ Добавить», чтобы начать</p>
+            <div class="empty-actions">
+                <button class="btn btn-primary" onclick="openAddModal()">➕ Добавить первого</button>
+                <button class="btn btn-secondary" onclick="showHelp()">❓ Как работать?</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="export-section">
+        <button class="btn btn-secondary" onclick="exportToCSV()">📊 CSV для Excel</button>
+        <button class="btn btn-secondary" onclick="exportToJSON()">💾 Копия JSON</button>
+        <button class="btn btn-secondary" onclick="window.print()">🖨️ Печать</button>
+    </div>
+
+    <!-- ADD/EDIT MODAL -->
+    <div class="modal-overlay" id="addModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="modalTitle">➕ Добавить подрядчика</h2>
+                <button class="modal-close" onclick="closeModal()">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group">
+                    <label>Наименование *</label>
+                    <input type="text" id="formName" placeholder='ООО "Ромашка"'>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>ИНН</label><input type="text" id="formINN" placeholder="7707083893" maxlength="12"></div>
+                    <div class="form-group"><label>КПП</label><input type="text" id="formKPP" placeholder="773601001" maxlength="9"></div>
+                </div>
+                <div class="form-group"><label>Ответственный</label><input type="text" id="formResponsible" placeholder="ФИО"></div>
+                <div class="form-group"><label>Комментарий</label><textarea id="formComment" placeholder="Доп. информация"></textarea></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closeModal()">Отмена</button>
+                <button class="btn btn-primary" onclick="saveContractor()">Сохранить</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- PREVIEW MODAL -->
+    <div class="modal-overlay preview-modal" id="previewModal">
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="previewTitle">📄 Просмотр</h2>
+                <button class="modal-close" onclick="closePreview()">✕</button>
+            </div>
+            <div class="modal-body" style="padding:0">
+                <iframe id="pdfPreview" title="Предпросмотр"></iframe>
+                <div id="docxPreview" style="padding:20px; display:none; max-height:70vh; overflow-y:auto; font-family:var(--font-main)"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" onclick="closePreview()">Закрыть</button>
+                <button class="btn btn-primary" id="previewDownloadBtn" onclick="downloadFromPreview()">📥 Скачать</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast-container" id="toastContainer"></div>
+    <input type="file" id="importFileInput" accept=".json" style="display:none" onchange="handleImport(event)">
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+let contractors = JSON.parse(localStorage.getItem('contractors') || '[]');
+let currentFilter = 'all', currentRole = 'all', editingId = null, previewData = null;
+const avatarColors = ['#b8a9c9','#a8c5a0','#d4b896','#96b8d4','#c9a9b8','#a9c9b8','#d4c9a9','#b8d4c9','#c9b8d4','#a9b8d4'];
+
+function getAvatarColor(name) { let h=0; for(let i=0;i<name.length;i++) h=name.charCodeAt(i)+((h<<5)-h); return avatarColors[Math.abs(h)%avatarColors.length]; }
+function getInitials(name) { const p=name.replace(/["«»]/g,'').trim().split(/\s+/); return (p.length>=2?(p[0][0]+p[1][0]):name.substring(0,2)).toUpperCase(); }
+function saveData() { localStorage.setItem('contractors',JSON.stringify(contractors)); updateStats(); renderContractors(); }
+
+function showToast(msg, type='info', dur=4000) {
+    const c=document.getElementById('toastContainer'), t=document.createElement('div');
+    t.className=`toast toast-${type}`; t.innerHTML=msg; c.appendChild(t);
+    setTimeout(()=>{t.classList.add('toast-out'); setTimeout(()=>t.remove(),300)},dur);
+}
+
+function openAddModal(id=null) {
+    editingId=id; const m=document.getElementById('addModal'), title=document.getElementById('modalTitle');
+    if(id){const c=contractors.find(x=>x.id===id); title.textContent='✏️ Редактировать';
+        document.getElementById('formName').value=c.name; document.getElementById('formINN').value=c.inn||'';
+        document.getElementById('formKPP').value=c.kpp||''; document.getElementById('formResponsible').value=c.responsible||'';
+        document.getElementById('formComment').value=c.comment||'';
+    } else { title.textContent='➕ Добавить подрядчика';
+        ['formName','formINN','formKPP','formResponsible','formComment'].forEach(f=>document.getElementById(f).value='');
+    }
+    m.classList.add('active');
+}
+function closeModal() { document.getElementById('addModal').classList.remove('active'); editingId=null; }
+function saveContractor() {
+    const name=document.getElementById('formName').value.trim();
+    if(!name){showToast('⚠️ Введите название контрагента','error'); return;}
+    if(editingId){const c=contractors.find(x=>x.id===editingId);
+        c.name=name; c.inn=document.getElementById('formINN').value.trim(); c.kpp=document.getElementById('formKPP').value.trim();
+        c.responsible=document.getElementById('formResponsible').value.trim(); c.comment=document.getElementById('formComment').value.trim();
+        showToast('✅ Обновлено','success');
+    } else { contractors.push({id:Date.now().toString(),name,inn:document.getElementById('formINN').value.trim(),
+        kpp:document.getElementById('formKPP').value.trim(),responsible:document.getElementById('formResponsible').value.trim(),
+        comment:document.getElementById('formComment').value.trim(),createdAt:new Date().toISOString(),
+        contract:{}, payments:[], discrepancies:[]}); showToast('✅ Добавлено','success'); }
+    closeModal(); saveData();
+}
+function deleteContractor(id){if(!confirm('Удалить?'))return; contractors=contractors.filter(x=>x.id!==id); saveData(); showToast('🗑️ Удалено','info');}
+
+function setRole(r){currentRole=r; document.querySelectorAll('.role-btn').forEach(b=>b.classList.toggle('active',b.dataset.role===r)); renderContractors();}
+function setFilter(f){currentFilter=f; document.querySelectorAll('.filter-tab').forEach(t=>t.classList.toggle('active',t.dataset.filter===f)); renderContractors();}
+document.getElementById('searchInput').addEventListener('input',()=>renderContractors());
+
+function getStatus(c){const hc=c.contract?.counterparty, hp=c.payments?.some(p=>p.counterparty), hd=c.discrepancies?.length;
+    if(hc&&hp&&!hd)return'complete'; if(hc||hp)return'pending'; if(hd)return'issues'; return'no-docs';}
+function calcCompletion(c){let v=0; if(c.contract?.counterparty)v+=33; if(c.payments?.some(p=>p.counterparty))v+=33;
+    if(!c.discrepancies?.length&&(c.contract?.counterparty||c.payments?.some(p=>p.counterparty)))v+=34; return v;}
+function getCompletionLabel(c){const s=getStatus(c); return{complete:'✅ Готово',pending:'⏳ В работе',issues:'⚠️ Проверить','no-docs':'📄 Начать'}[s]||'—';}
+function renderStatusBadges(c){const hc=c.contract?.counterparty,hp=c.payments?.some(p=>p.counterparty),hd=c.discrepancies?.length>0;
+    let b=''; b+=hc?'<span class="status-badge ok">📄 Договор</span>':'<span class="status-badge missing">⏳ Нет договора</span>';
+    b+=hd?'<span class="status-badge warning">⚠️ Расхождения</span>':(hp?'<span class="status-badge ok">💳 Оплачено</span>':'<span class="status-badge missing">💸 Нет оплаты</span>'); return b;}
+
+function switchTab(cid,tab){const card=document.getElementById('card-'+cid);
+    card.querySelectorAll('.card-tab').forEach(t=>t.classList.remove('active'));
+    card.querySelector(`.card-tab[data-tab="${tab}"]`)?.classList.add('active');
+    card.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
+    document.getElementById(`tab-${tab}-${cid}`)?.classList.add('active');}
+
+function renderContractors(){
+    const list=document.getElementById('contractorsList'), empty=document.getElementById('emptyState'), search=document.getElementById('searchInput').value.toLowerCase();
+    let filtered=contractors.filter(c=>{
+        if(search&&!(`${c.name} ${c.inn} ${c.kpp} ${c.responsible} ${c.comment} ${c.contract?.number||''} ${c.contract?.counterparty||''}`.toLowerCase().includes(search)))return false;
+        const s=getStatus(c);
+        if(currentFilter==='complete'&&s!=='complete')return false; if(currentFilter==='pending'&&s!=='pending')return false;
+        if(currentFilter==='issues'&&!c.discrepancies?.length)return false; if(currentFilter==='no-docs'&&(c.contract?.counterparty||c.payments?.some(p=>p.counterparty)))return false;
+        if(currentRole==='lawyer'&&!c.contract)return false; return true;
+    });
+    if(!filtered.length){list.innerHTML=''; empty.style.display='block';
+        if(contractors.length){empty.querySelector('h3').textContent='Ничего не найдено'; empty.querySelector('p').textContent='Измените фильтры или поиск';}
+        else{empty.querySelector('h3').textContent='Нет подрядчиков'; empty.querySelector('p').textContent='Нажмите «➕ Добавить»';} return;}
+    empty.style.display='none'; list.innerHTML=filtered.map(c=>renderCard(c)).join(''); updateStats();}
+
+function renderCard(c){
+    const color=getAvatarColor(c.name), initials=getInitials(c.name), role=currentRole;
+    const upC=['all','initiator','lawyer'].includes(role), upP=['all','initiator','accountant'].includes(role),
+          canEdit=['all','lawyer','accountant'].includes(role), canRes=['all','lawyer','accountant'].includes(role);
+    return `
+        <div class="contractor-card" id="card-${c.id}">
+            <div class="card-header">
+                <div class="card-header-left">
+                    <div class="contractor-avatar" style="background:${color}">${initials}</div>
+                    <div><div class="contractor-name">${c.name}</div><div class="contractor-inn">
+                        ${c.inn?'ИНН: '+c.inn:''}${c.kpp?' • КПП: '+c.kpp:''}
+                        ${c.responsible?`<span class="role-badge initiator">👤 ${c.responsible}</span>`:''}</div></div>
+                </div>
+                <div class="card-status-badges">${renderStatusBadges(c)}</div>
+            </div>
+            <div class="quick-actions">
+                ${upC&&!c.contract?.fileName?`<button class="btn btn-sm btn-primary" onclick="triggerUpload('${c.id}','contract')">📄 Загрузить договор</button>`:''}
+                ${upP?`<button class="btn btn-sm btn-success" onclick="triggerUpload('${c.id}','payment')">🧾 Загрузить платёжку</button>`:''}
+                <button class="btn btn-sm btn-secondary" onclick="exportSingle('${c.id}')">📥 Excel</button>
+                ${getStatus(c)!=='complete'?`<span class="status-badge warning" style="margin-left:auto">⚠️ Нужно внимание</span>`:`<span class="status-badge ok" style="margin-left:auto">✅ Готово</span>`}
+            </div>
+            <div class="card-tabs">
+                <button class="card-tab active" data-tab="overview" onclick="switchTab('${c.id}','overview')">📋 Обзор</button>
+                ${upC?`<button class="card-tab" data-tab="contract" onclick="switchTab('${c.id}','contract')">⚖️ Договор</button>`:''}
+                ${upP?`<button class="card-tab" data-tab="payments" onclick="switchTab('${c.id}','payments')">💰 Платежи</button>`:''}
+                <button class="card-tab" data-tab="settings" onclick="switchTab('${c.id}','settings')">⚙️ Настройки</button>
+            </div>
+            <div class="tab-content active" id="tab-overview-${c.id}">${renderOverview(c,role)}</div>
+            ${upC?`<div class="tab-content" id="tab-contract-${c.id}">${renderContract(c,canEdit,canRes)}</div>`:''}
+            ${upP?`<div class="tab-content" id="tab-payments-${c.id}">${renderPayments(c,canEdit,canRes)}</div>`:''}
+            <div class="tab-content" id="tab-settings-${c.id}">${renderSettings(c)}</div>
+            <div style="padding:16px 24px; border-top:1px solid var(--border-soft)">
+                <div style="display:flex; justify-content:space-between; margin-bottom:8px">
+                    <span style="font-size:0.8rem; font-weight:600; color:var(--text-secondary)">Готовность</span>
+                    <span style="font-size:0.8rem; font-weight:700">${calcCompletion(c)}%</span>
+                </div>
+                <div class="progress-labeled"><div class="progress-bar"><div class="progress-fill" style="width:${calcCompletion(c)}%"></div></div>
+                <span class="progress-text">${getCompletionLabel(c)}</span></div>
+            </div>
+        </div>`;}
+
+function renderOverview(c,role){
+    const hc=c.contract?.counterparty, hp=c.payments?.some(p=>p.counterparty), disc=c.discrepancies||[];
+    return `<div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:16px">
+        <div class="summary-item" style="text-align:left"><div class="doc-field-label">📄 Договор</div>
+            <div class="doc-field-value" style="font-size:1.1rem; margin-top:4px">${hc?'✅ Загружен':'⏳ Не загружен'}</div>
+            ${hc?`<div class="file-meta">${c.contract.fileName}</div>`:''}</div>
+        <div class="summary-item" style="text-align:left"><div class="doc-field-label">💳 Платежи</div>
+            <div class="doc-field-value" style="font-size:1.1rem; margin-top:4px">${c.payments?.length||0} шт.</div>
+            <div class="file-meta">${c.payments?.reduce((s,p)=>s+(parseFloat(p.amount)||0),0).toLocaleString('ru-RU')} ₽</div></div>
+        <div class="summary-item" style="text-align:left"><div class="doc-field-label">⚠️ Расхождения</div>
+            <div class="doc-field-value" style="font-size:1.1rem; margin-top:4px; color:${disc.length?'var(--warning-text)':'var(--status-ok-text)'}">${disc.length||0}</div>
+            ${disc.length?`<div class="file-meta">Нужна проверка</div>`:''}</div></div>
+        ${disc.length?`<div style="margin-top:20px"><div class="doc-section-title">⚠️ Требуют внимания</div>
+        ${disc.map(d=>`<div class="discrepancy-item"><div style="font-size:0.85rem; margin-bottom:8px">${d.message}</div>
+        ${role!=='initiator'?`<div class="discrepancy-actions">
+            <button class="btn btn-sm btn-success" onclick="resolveDiscrepancy('${c.id}',${disc.indexOf(d)},'accept')">✅ Принять</button>
+            <button class="btn btn-sm btn-secondary" onclick="resolveDiscrepancy('${c.id}',${disc.indexOf(d)},'ignore')">❌ Игнорировать</button>
+            <button class="btn btn-sm btn-primary" onclick="triggerUpload('${c.id}','${d.type?.includes('payment')?'payment':'contract'}')">🔄 Перезагрузить</button>
+        </div>`:`<div class="file-meta">📩 Сообщите юристу или бухгалтеру</div>`}</div>`).join('')}</div>`:''}`;}
+
+function renderContract(c,canEdit,canRes){const ct=c.contract||{};
+    const fields=[{k:'counterparty',l:'Контрагент',ph:'ООО "Ромашка"'},{k:'number',l:'Номер договора',ph:'ДГ-2024-001'},
+        {k:'date',l:'Дата',ph:'01.01.2024'},{k:'subject',l:'Предмет',ph:'Поставка оборудования'},
+        {k:'term',l:'Срок',ph:'до 31.12.2024'},{k:'amount',l:'Сумма (₽)',ph:'100000',t:'number'}];
+    return `${ct.fileName?`<div class="file-attachment"><span class="file-icon">📄</span><div class="file-info">
+        <div class="file-name">${ct.fileName}</div><div class="file-meta">${ct.fileSize||''} • Файл загружен</div></div>
+        <div class="file-actions"><button class="file-btn" onclick="previewFile('${c.id}','contract')" title="Просмотр">👁️</button>
+        <button class="file-btn" onclick="downloadFile('${c.id}','contract')" title="Скачать">📥</button>
+        <button class="file-btn delete" onclick="removeFile('${c.id}','contract')" title="Удалить">🗑️</button></div></div>`:
+        `<div class="upload-zone" onclick="triggerUpload('${c.id}','contract')">
+            <div class="upload-zone-icon">📤</div><div class="upload-zone-text">📄 Нажмите или перетащите файл договора сюда</div>
+            <div class="upload-zone-subtext">PDF или DOCX • До 10 МБ • Данные распознаются автоматически</div>
+            <div class="upload-zone-hint">После загрузки вы сможете проверить и исправить данные в полях ниже 👇</div>
+            <input type="file" accept=".pdf,.docx,.doc" onchange="handleFileUpload(event,'${c.id}','contract')" hidden>
+        </div>`}
+    ${ct.fileName?`<div class="how-it-works"><span class="icon">💡</span><div>
+        <strong>Как редактировать данные:</strong><ol><li>Нажмите на любое поле ниже</li><li>Исправьте текст или сумму</li><li>Изменения сохранятся автоматически</li></ol>
+    </div></div>`:''}
+    <div class="doc-section-title">🔍 Данные из файла ${ct.fileName?'<span style="color:var(--accent-lilac); font-weight:600">• Нажмите на поле, чтобы исправить</span>':''}</div>
+    <div class="doc-grid">${fields.map(f=>`<div class="editable-field">
+        <div class="edit-label"><span class="pencil">✏️</span> ${f.l}</div>
+        ${canEdit&&ct.fileName?`<input type="${f.t||'text'}" value="${ct[f.k]||''}" placeholder="${f.ph}" onchange="updateContractField('${c.id}','${f.k}',this.value)">
+        <div class="edit-hint">Нажмите, чтобы изменить</div>`:`<div class="value-readonly">${ct[f.k]||'—'}</div>`}</div>`).join('')}
+    </div>${ct.fileName&&!canEdit?`<div style="margin-top:12px; padding:10px; background:var(--bg-main); border-radius:var(--radius-sm); font-size:0.8rem; color:var(--text-muted)">
+        💡 Хотите редактировать? Переключите роль на «Юрист» или «Бухгалтер» вверху страницы</div>`:''}`;}
+
+function renderPayments(c,canEdit,canRes){
+    if(!c.payments?.length)return `<div class="upload-zone" onclick="triggerUpload('${c.id}','payment')">
+        <div class="upload-zone-icon">🧾</div><div class="upload-zone-text">🧾 Нажмите или перетащите платёжное поручение</div>
+        <div class="upload-zone-subtext">PDF или DOCX • Данные распознаются автоматически</div>
+        <div class="upload-zone-hint">После загрузки проверьте и исправьте поля ниже 👇</div>
+        <input type="file" accept=".pdf,.docx,.doc" onchange="handleFileUpload(event,'${c.id}','payment')" multiple hidden></div>`;
+    return c.payments.map((p,idx)=>{const fields=[{k:'counterparty',l:'Получатель',ph:'ООО "Ромашка"'},{k:'number',l:'№ платёжки',ph:'123'},
+        {k:'date',l:'Дата',ph:'01.01.2024'},{k:'amount',l:'Сумма (₽)',ph:'100000',t:'number'},
+        {k:'purpose',l:'Назначение',ph:'Оплата по договору...'},{k:'paymentTerm',l:'Срок оплаты',ph:'до 10.01.2024'}];
+        return `<div class="doc-section" style="margin-bottom:24px; padding-bottom:16px; border-bottom:1px solid var(--border-soft)">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px">
+                <div class="doc-section-title" style="margin:0">💳 Платёж #${idx+1}</div>
+                ${p.fileName?`<div style="display:flex; gap:6px"><button class="btn btn-sm btn-secondary" onclick="previewFile('${c.id}','payment',${idx})">👁️</button>
+                <button class="btn btn-sm btn-danger" onclick="removeFile('${c.id}','payment',${idx})">🗑️</button></div>`:''}</div>
+            ${p.fileName?`<div class="file-attachment"><span class="file-icon">🧾</span><div class="file-info">
+                <div class="file-name">${p.fileName}</div><div class="file-meta">${p.fileSize||''}</div></div></div>`:''}
+            ${p.fileName?`<div class="how-it-works"><span class="icon">💡</span><div><strong>Редактирование:</strong> Нажмите на поле → исправьте → изменения сохранятся</div></div>`:''}
+            <div class="doc-grid">${fields.map(f=>`<div class="editable-field"><div class="edit-label"><span class="pencil">✏️</span> ${f.l}</div>
+                ${canEdit&&p.fileName?`<input type="${f.t||'text'}" value="${p[f.k]||''}" placeholder="${f.ph}" onchange="updatePaymentField('${c.id}',${idx},'${f.k}',this.value)">
+                <div class="edit-hint">Нажмите, чтобы изменить</div>`:`<div class="value-readonly">${p[f.k]||'—'}</div>`}</div>`).join('')}</div>
+        </div>`}).join('')+`<div class="upload-zone" onclick="triggerUpload('${c.id}','payment')" style="margin-top:8px">
+        <div class="upload-zone-text">+ Ещё платёж</div><input type="file" accept=".pdf,.docx,.doc" onchange="handleFileUpload(event,'${c.id}','payment')" multiple hidden></div>`;}
+
+function renderSettings(c){return `<div class="form-group"><label>Ответственный</label>
+    <input type="text" value="${c.responsible||''}" onchange="updateContractorField('${c.id}','responsible',this.value)" placeholder="ФИО"></div>
+    <div class="form-group"><label>Комментарий</label><textarea style="width:100%; padding:10px; border:1.5px solid var(--border-soft); border-radius:var(--radius-sm); min-height:80px; font-family:var(--font-main)"
+        onchange="updateContractorField('${c.id}','comment',this.value)">${c.comment||''}</textarea></div>
+    <div style="display:flex; gap:8px; margin-top:20px"><button class="btn btn-secondary" onclick="openAddModal('${c.id}')">✏️ Карточка</button>
+    <button class="btn btn-danger" onclick="deleteContractor('${c.id}')">🗑️ Удалить</button></div>`;}
+
+function updateContractField(cid,fld,val){const c=contractors.find(x=>x.id===cid); if(!c||!c.contract)return;
+    c.contract[fld]=fld==='amount'?parseFloat(val)||null:val; if(fld==='counterparty'||fld==='amount')checkDiscrepancies(c); saveData();}
+function updatePaymentField(cid,pidx,fld,val){const c=contractors.find(x=>x.id===cid); if(!c||!c.payments?.[pidx])return;
+    c.payments[pidx][fld]=fld==='amount'?parseFloat(val)||null:val; if(fld==='counterparty'||fld==='amount')checkDiscrepancies(c); saveData();}
+function updateContractorField(cid,fld,val){const c=contractors.find(x=>x.id===cid); if(!c)return; c[fld]=val; saveData();}
+function resolveDiscrepancy(cid,didx,act){const c=contractors.find(x=>x.id===cid); if(!c||!c.discrepancies?.[didx])return;
+    showToast(act==='accept'?'✅ Принято':'ℹ️ Игнорировано',act==='accept'?'success':'info'); c.discrepancies.splice(didx,1); saveData();}
+function triggerUpload(cid,type){const i=document.createElement('input'); i.type='file'; i.accept='.pdf,.docx,.doc';
+    i.multiple=type==='payment'; i.onchange=e=>handleFileUpload(e,cid,type); i.click();}
+
+async function handleFileUpload(ev,cid,type,file=null){const files=file?[file]:ev.target.files; if(!files.length)return;
+    const c=contractors.find(x=>x.id===cid); if(!c)return;
+    for(const f of files){if(f.size>10*1024*1024){showToast('⚠️ Файл >10 МБ','error'); continue;}
+        showToast('⏳ Распознаём...','info',1500); try{let txt='', ext=f.name.split('.').pop().toLowerCase();
+            if(ext==='pdf')txt=await extractTextFromPDF(f); else if(ext==='docx')txt=await extractTextFromDOCX(f);
+            else if(ext==='doc'){showToast('⚠️ .doc не поддерживается, сохраните как .docx','error'); continue;}
+            if(!txt.trim()){showToast('⚠️ Не удалось прочитать файл','warning'); continue;}
+            const parsed=parseDocumentText(txt,f.name);
+            if(type==='contract'){c.contract={...c.contract,fileName:f.name,fileSize:formatFileSize(f.size),
+                fileData:arrayBufferToBase64(await f.arrayBuffer()),fileType:f.type,...parsed}; checkDiscrepancies(c);
+                showToast('✅ Договор загружен. Проверьте поля ниже 👇','success');}
+            else{const pay={fileName:f.name,fileSize:formatFileSize(f.size),fileData:arrayBufferToBase64(await f.arrayBuffer()),
+                fileType:f.type,...parsed}; if(!c.payments)c.payments=[]; c.payments.push(pay); checkDiscrepancies(c);
+                showToast('✅ Платёжка загружена. Проверьте поля ниже 👇','success');} saveData();
+        }catch(err){console.error(err); showToast('❌ Ошибка: '+err.message,'error');}} if(ev.target)ev.target.value='';}
+
+function handleDrop(ev,cid,type){ev.preventDefault(); ev.currentTarget.classList.remove('dragover');
+    for(const f of ev.dataTransfer.files)handleFileUpload({target:{files:[f]}},cid,type,f);}
+function formatFileSize(b){if(b<1024)return b+' Б'; if(b<1024*1024)return(b/1024).toFixed(1)+' КБ'; return(b/1024/1024).toFixed(1)+' МБ';}
+function arrayBufferToBase64(buf){let bin='', bytes=new Uint8Array(buf); for(let i=0;i<bytes.length;i+=8192)
+    bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192)); return btoa(bin);}
+
+async function extractTextFromPDF(file){const ab=await file.arrayBuffer(), pdf=await pdfjsLib.getDocument({data:ab}).promise; let t='';
+    for(let i=1;i<=Math.min(pdf.numPages,5);i++){const pg=await pdf.getPage(i), cnt=await pg.getTextContent();
+        t+=cnt.items.map(x=>x.str).join(' ')+'\n';} return t;}
+async function extractTextFromDOCX(file){const ab=await file.arrayBuffer(), r=await mammoth.extractRawText({arrayBuffer:ab}); return r.value;}
+
+function parseDocumentText(txt,fn){const d={};
+    [/ООО\s*[«"]([^»"]+)[»"]/gi,/ИП\s+([А-ЯЁ][а-яё\s]+[А-ЯЁ][а-яё]*)/gi].forEach(p=>{const m=p.exec(txt); if(m&&!d.counterparty)d.counterparty=m[1].trim();});
+    [/(?:договор|№|номер)\s*[:#\s]*№?\s*([A-Za-zА-Яа-я0-9\-\/\.]+)\s*(?:от|дата)/gi,/(?:п\/п)\s*[:#\s]*№?\s*([0-9]+)/gi].forEach(p=>{const m=p.exec(txt); if(m&&!d.number)d.number=m[1].trim();});
+    [/(?:от|дата)\s*[:\s]*"?(\d{1,2}[\.\-\/]\d{1,2}[\.\-\/]\d{2,4})"?/gi,/(\d{1,2}\.\d{1,2}\.\d{4})/g].forEach(p=>{const m=p.exec(txt); if(m&&!d.date)d.date=m[1].trim();});
+    [/(?:предмет|назначение)\s*[:\s\n]+([^\n]{10,})/gi].forEach(p=>{const m=p.exec(txt); if(m&&!d.subject)d.subject=m[1].trim().substring(0,200);});
+    [/(?:срок.*?действ|срок.*?оплат)[:\s]*[:–—\s]*([^\n]{5,80})/gi].forEach(p=>{const m=p.exec(txt); if(m&&!d.term)d.term=m[1].trim();});
+    [/(?:сумма).*?([0-9\s,\.]+)\s*(?:руб|₽|RUB)/gi,/([0-9\s,\.]+)\s*(?:руб|₽)/gi].forEach(p=>{const m=p.exec(txt);
+        if(m){const a=parseFloat(m[1].replace(/\s/g,'').replace(/,/g,'.')); if(a>0&&a<1e12&&!d.amount)d.amount=a;}});
+    [/(?:срок\s*оплаты|назначение).*?[:\s]*([^\n]{5,50})/gi].forEach(p=>{const m=p.exec(txt);
+        if(m&&!d.paymentTerm){d.paymentTerm=m[1].trim(); d.purpose=d.purpose||m[1].trim().substring(0,200);}}); return d;}
+
+function checkDiscrepancies(c){c.discrepancies=[]; if(!c.contract?.counterparty||!c.payments?.length)return;
+    const cc=normalizeString(c.contract.counterparty);
+    for(const p of c.payments){if(!p.counterparty)continue; const pc=normalizeString(p.counterparty);
+        if(cc!==pc&&(!cc.includes(pc)&&!pc.includes(cc)))c.discrepancies.push({type:'counterparty_mismatch',
+            message:`Контрагент: <strong>${c.contract.counterparty}</strong> vs <strong>${p.counterparty}</strong>`,paymentIdx:c.payments.indexOf(p)});
+        if(c.contract.amount&&p.amount&&Math.abs(c.contract.amount-p.amount)>0.01)c.discrepancies.push({type:'amount_mismatch',
+            message:`Сумма: <strong>${formatMoney(c.contract.amount)}</strong> vs <strong>${formatMoney(p.amount)}</strong>`,paymentIdx:c.payments.indexOf(p)});}
+    if(c.discrepancies.length)showToast('⚠️ Найдены расхождения — проверьте поля','warning',6000);}
+function normalizeString(s){return s.replace(/[«»"']/g,'').replace(/ООО/g,'ооо').replace(/ИП/g,'ип').replace(/\s+/g,' ').trim().toLowerCase();}
+
+function downloadFile(cid,type,pidx=null){const c=contractors.find(x=>x.id===cid); if(!c)return;
+    let fd,fn,ft; if(type==='contract'){fd=c.contract.fileData; fn=c.contract.fileName; ft=c.contract.fileType;}
+    else{const p=c.payments?.[pidx]; if(!p)return; fd=p.fileData; fn=p.fileName; ft=p.fileType;} if(!fd)return;
+    const bs=atob(fd), ab=new ArrayBuffer(bs.length), ia=new Uint8Array(ab); for(let i=0;i<bs.length;i++)ia[i]=bs.charCodeAt(i);
+    const blob=new Blob([ab],{type:ft||'application/octet-stream'}), url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url; a.download=fn; a.click(); URL.revokeObjectURL(url);}
+function removeFile(cid,type,pidx=null){if(!confirm('Удалить файл?'))return; const c=contractors.find(x=>x.id===cid); if(!c)return;
+    if(type==='contract'){c.contract={}; c.discrepancies=[];} else{c.payments?.splice(pidx,1); c.discrepancies=[]; if(c.payments?.length)checkDiscrepancies(c);}
+    saveData(); showToast('🗑️ Файл удалён','info');}
+
+function previewFile(cid,type,pidx=null){const c=contractors.find(x=>x.id===cid); if(!c)return;
+    let fd,fn,ft; if(type==='contract'){fd=c.contract.fileData; fn=c.contract.fileName; ft=c.contract.fileType;}
+    else{const p=c.payments?.[pidx]; if(!p)return; fd=p.fileData; fn=p.fileName; ft=p.fileType;} if(!fd)return;
+    previewData={fileData:fd,fileName:fn,fileType:ft}; document.getElementById('previewTitle').textContent=`📄 ${fn}`;
+    const pp=document.getElementById('pdfPreview'), dp=document.getElementById('docxPreview');
+    if(ft==='application/pdf'||fn.toLowerCase().endsWith('.pdf')){pp.style.display='block'; dp.style.display='none';
+        pp.src=URL.createObjectURL(base64ToBlob(fd,ft));} else{pp.style.display='none'; dp.style.display='block';
+        mammoth.extractRawText({arrayBuffer:base64ToBlob(fd,ft).arrayBuffer()}).then(r=>dp.textContent=r.value||'Не удалось прочитать');}
+    document.getElementById('previewModal').classList.add('active');}
+function base64ToBlob(b64,mime){const bs=atob(b64), ab=new ArrayBuffer(bs.length), ia=new Uint8Array(ab);
+    for(let i=0;i<bs.length;i++)ia[i]=bs.charCodeAt(i); return new Blob([ab],{type:mime});}
+function closePreview(){document.getElementById('previewModal').classList.remove('active');
+    document.getElementById('pdfPreview').src=''; document.getElementById('docxPreview').textContent=''; previewData=null;}
+function downloadFromPreview(){if(!previewData)return; const blob=base64ToBlob(previewData.fileData,previewData.fileType),
+    url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download=previewData.fileName; a.click(); URL.revokeObjectURL(url);}
+
+function updateStats(){const t=contractors.length; let co=0,pe=0,is=0,ta=0,cc=0,pc=0;
+    contractors.forEach(c=>{const s=getStatus(c); if(s==='complete')co++; else if(s==='pending'||s==='issues')pe++;
+        if(c.discrepancies?.length)is++; if(c.contract?.amount)ta+=c.contract.amount; c.payments?.forEach(p=>{if(p.amount)ta+=p.amount;});
+        if(c.contract?.counterparty)cc++; pc+=c.payments?.filter(p=>p.counterparty).length||0;});
+    document.getElementById('stat-total').textContent=`📊 Всего: ${t}`; document.getElementById('stat-ok').textContent=`✅ Готово: ${co}`;
+    document.getElementById('stat-pending').textContent=`⏳ В работе: ${pe}`; document.getElementById('stat-alert').textContent=`⚠️ Внимание: ${is}`;
+    document.getElementById('sum-total').textContent=t; document.getElementById('sum-contracts').textContent=cc;
+    document.getElementById('sum-payments').textContent=pc; document.getElementById('sum-total-amount').textContent=formatMoney(ta);
+    document.getElementById('sum-completion').textContent=(t?Math.round(co/t*100):0)+'%';}
+function formatMoney(a){if(!a)return''; const n=parseFloat(a); if(isNaN(n))return a; return n.toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';}
+
+function exportData(){exportToCSV();}
+function exportToJSON(){const ds=JSON.stringify(contractors,null,2), blob=new Blob([ds],{type:'application/json'}),
+    url=URL.createObjectURL(blob), a=document.createElement('a'); a.href=url; a.download=`backup_${new Date().toISOString().slice(0,10)}.json`;
+    a.click(); URL.revokeObjectURL(url); showToast('✅ Копия сохранена','success');}
+function exportToCSV(){if(!contractors.length){showToast('⚠️ Нет данных','warning'); return;}
+    let csv='\uFEFFПодрядчик;ИНН;КПП;Ответственный;Договор;№ договора;Дата;Предмет;Срок;Сумма договора;Платежей;Сумма оплат;Расхождения;Статус;Комментарий;Дата\n';
+    contractors.forEach(c=>{const ct=c.contract||{}, py=c.payments||[], tp=py.reduce((s,p)=>s+(parseFloat(p.amount)||0),0),
+        dc=(c.discrepancies||[]).map(d=>d.message.replace(/<[^>]*>/g,'')).join(' | '), st=getStatus(c),
+        sl={complete:'✅ Готово',pending:'⏳ В работе',issues:'⚠️ Проблемы','no-docs':'📄 Нет документов'},
+        esc=s=>s?'"'+String(s).replace(/"/g,'""').replace(/\n/g,' ')+'"':'';
+        csv+=[esc(c.name),c.inn||'',c.kpp||'',esc(c.responsible),ct.counterparty?'Да':'Нет',ct.number||'',ct.date||'',
+            esc(ct.subject),ct.term||'',ct.amount?ct.amount.toFixed(2).replace('.',','):'',py.filter(p=>p.counterparty).length,
+            tp?tp.toFixed(2).replace('.',','):'',esc(dc),sl[st]||st,esc(c.comment),c.createdAt?new Date(c.createdAt).toLocaleDateString('ru-RU'):''].join(';')+'\n';});
+    const blob=new Blob([csv],{type:'text/csv;charset=utf-8'}), url=URL.createObjectURL(blob), a=document.createElement('a');
+    a.href=url; a.download=`Отчёт_${new Date().toLocaleDateString('ru-RU').replace(/\./g,'-')}.csv`; document.body.appendChild(a); a.click();
+    document.body.removeChild(a); URL.revokeObjectURL(url); showToast('✅ Excel-файл готов','success');}
+function exportSingle(id){const c=contractors.find(x=>x.id===id); if(!c)return; const orig=[...contractors]; contractors=[c];
+    exportToCSV(); contractors=orig;}
+function importData(){document.getElementById('importFileInput').click();}
+function handleImport(ev){const f=ev.target.files[0]; if(!f)return; const r=new FileReader();
+    r.onload=e=>{try{const d=JSON.parse(e.target.result); if(Array.isArray(d)){contractors=d; saveData();
+        showToast(`✅ Импортировано ${d.length}`,'success');} else showToast('⚠️ Неверный формат','error');}
+    catch(err){showToast('❌ Ошибка: '+err.message,'error');}}; r.readAsText(f); ev.target.value='';}
+
+function showOnboarding(){if(localStorage.getItem('onboarding_seen'))return;
+    const steps=[{t:'.upload-zone',ti:'📤 Загрузка файлов',tx:'Нажмите на серую зону или перетащите файл. Система сама распознает данные'},
+        {t:'.editable-field',ti:'✏️ Редактирование',tx:'После загрузки нажмите на любое поле, чтобы исправить текст или сумму'},
+        {t:'.quick-actions',ti:'📥 Экспорт',tx:'Кнопка «Excel» выгрузит данные этого подрядчика в файл для отчёта'}];
+    let si=0; function show(s){document.querySelectorAll('.onboarding-tooltip').forEach(el=>el.remove());
+        const tg=document.querySelector(s.t); if(!tg)return next(); const rc=tg.getBoundingClientRect(),
+            tt=document.createElement('div'); tt.className='onboarding-tooltip';
+        tt.style.top=(rc.bottom+window.scrollY+10)+'px'; tt.style.left=Math.min(rc.left+window.scrollX,window.innerWidth-340)+'px';
+        tt.innerHTML=`<h4>${s.ti}</h4><p>${s.tx}</p><div style="display:flex;gap:8px;justify-content:flex-end">
+            <button class="btn btn-sm btn-secondary" onclick="skipOnboarding()">Пропустить</button>
+            <button class="btn btn-sm btn-primary" onclick="nextOnboardingStep()">Далее →</button></div>`;
+        document.body.appendChild(tt); tg.style.boxShadow='0 0 0 3px var(--accent-lilac), 0 0 20px rgba(196,181,212,0.5)'; tg.dataset.hl='true';}
+    window.nextOnboardingStep=()=>{document.querySelectorAll('[data-hl]').forEach(el=>{el.style.boxShadow=''; delete el.dataset.hl;});
+        si++; if(si<steps.length)setTimeout(()=>show(steps[si]),300); else finish();};
+    window.skipOnboarding=finish; function finish(){document.querySelectorAll('.onboarding-tooltip,[data-hl]').forEach(el=>{el.remove?.()||(el.style.boxShadow='')});
+        localStorage.setItem('onboarding_seen','true'); showToast('🎉 Готово! Кнопка ❓ покажет подсказки снова','success',5000);}
+    setTimeout(()=>show(steps[0]),1000);}
+function showHelp(){localStorage.removeItem('onboarding_seen'); showOnboarding();}
+
+document.addEventListener('DOMContentLoaded',()=>{renderContractors(); updateStats(); showOnboarding();});
+if(!contractors.length){/* демо-данные можно раскомментировать при необходимости */}
+</script>
+</body>
+</html>
